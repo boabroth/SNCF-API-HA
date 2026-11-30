@@ -180,6 +180,15 @@ def get_stops(
         }
         if platform:
             item["platform"] = str(platform)
+        # Coordonnées de la gare : permettent de placer le train sur la
+        # timeline à partir de la position GPS d'un voyageur.
+        coord = stop_point.get("coord")
+        if isinstance(coord, dict):
+            try:
+                item["lat"] = round(float(coord["lat"]), 6)
+                item["lon"] = round(float(coord["lon"]), 6)
+            except (KeyError, TypeError, ValueError):
+                pass
         stops.append(item)
 
     return stops
