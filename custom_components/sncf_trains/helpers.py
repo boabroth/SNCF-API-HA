@@ -255,3 +255,23 @@ def station_realtime(item: dict[str, Any]) -> dict[str, Any]:
         "station_delay_minutes": max(delay, 0),
         "station_actual_departure": item.get("actualTime"),
     }
+
+
+# UIC codes of stations whose new SNCF IDs (stop_area:SNC:FR::XXX:<uuid>)
+# carry no UIC and whose API record has no UIC code either.
+KNOWN_STATION_UIC = {
+    "cannes": "0087757625",
+    "monacomontecarlo": "0087756403",
+}
+
+
+def uic_from_name(name: Any) -> str | None:
+    """Return a known UIC code from a station name like 'Cannes (Cannes)'."""
+    import unicodedata
+
+    if not isinstance(name, str):
+        return None
+    base = name.split("(")[0]
+    base = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
+    key = "".join(ch for ch in base.lower() if ch.isalnum())
+    return KNOWN_STATION_UIC.get(key)

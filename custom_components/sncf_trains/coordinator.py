@@ -21,6 +21,7 @@ from .helpers import (
     parse_datetime,
     station_realtime,
     uic_from_codes,
+    uic_from_name,
 )
 from .rolling_stock import analyser_composition
 from .api import SncfApiClient
@@ -343,6 +344,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                             if found:
                                 arrival_uic = found.group(1).zfill(10)
                                 break
+                        if not arrival_uic and isinstance(destination, dict):
+                            arrival_uic = uic_from_name(
+                                (destination.get("stop_point") or {}).get("name")
+                                if isinstance(destination.get("stop_point"), dict)
+                                else None
+                            ) or uic_from_name(destination.get("name"))
                         if arrival_uic:
                             arrival_stop = next(
                                 (stop for stop in (detail.get("JourneyStop") or [])
@@ -560,6 +567,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                                     await self.api_client.fetch_stop_area_uic(area_id)
                                 )
                             station_uic = self._uic_cache[area_id] or ""
+                        if not station_uic:
+                            station_uic = (
+                                uic_from_name(stop_area.get("name"))
+                                or uic_from_name((origin.get("stop_point") or {}).get("name"))
+                                or uic_from_name(origin.get("name"))
+                                or ""
+                            )
                     if station_uic:
                         by_station.setdefault(station_uic, []).append(journey)
                     else:
