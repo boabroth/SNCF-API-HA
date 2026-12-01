@@ -229,7 +229,7 @@ def uic_from_codes(codes: Any) -> str | None:
         value = str(code.get("value", "")).strip()
         if not value.isdigit() or not 7 <= len(value) <= 10:
             continue
-        if "uic" in str(code.get("type", "")).lower():
+        if "uic" in str(code.get("type", "")).lower() and value.lstrip("0").startswith("87"):
             return value.zfill(10)
         if fallback is None and value.lstrip("0").startswith("87"):
             fallback = value.zfill(10)

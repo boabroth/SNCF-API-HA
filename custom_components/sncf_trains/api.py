@@ -101,8 +101,9 @@ class SncfApiClient:
             return None
 
     async def fetch_stop_area_uic(self, stop_area_id: str) -> Optional[str]:
-        """Return the 8-digit UIC code of a stop area, read from its codes."""
-        url = f"{API_BASE}/v1/coverage/sncf/stop_areas/{stop_area_id}"
+        """Return the UIC code of a stop area or stop point, read from its codes."""
+        kind = "stop_points" if stop_area_id.startswith("stop_point:") else "stop_areas"
+        url = f"{API_BASE}/v1/coverage/sncf/{kind}/{stop_area_id}"
         headers = {"Authorization": f"Basic {self._token}"}
         try:
             async with self._session.get(
@@ -117,10 +118,13 @@ class SncfApiClient:
         except (ClientError, asyncio.TimeoutError) as err:
             _LOGGER.debug("UIC lookup failed for %s: %s", stop_area_id, err)
             return None
-        for area in data.get("stop_areas") or []:
-            uic = uic_from_codes(area.get("codes"))
+        for place in data.get(kind) or []:
+            uic = uic_from_codes(place.get("codes")) or uic_from_codes(
+                (place.get("stop_area") or {}).get("codes")
+            )
             if uic:
                 return uic
+        _LOGGER.debug("No UIC code found for %s", stop_area_id)
         return None
 
     async def search_stations(self, query: str) -> Optional[List[dict]]:

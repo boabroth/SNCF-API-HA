@@ -337,7 +337,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                             if not isinstance(identifier, str):
                                 continue
                             found = re.search(
-                                r"(?<![0-9])([0-9]{8}|00[0-9]{8})(?![0-9])",
+                                r"(?<![0-9A-Za-z-])((?:00)?87[0-9]{6})(?![0-9A-Za-z-])",
                                 identifier,
                             )
                             if found:
@@ -532,7 +532,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         # SNCF stop IDs contain an 8-digit UIC, unlike
                         # administrative IDs such as admin:fr:69123.
                         match = re.search(
-                            r"(?<![0-9])([0-9]{8}|00[0-9]{8})(?![0-9])",
+                            r"(?<![0-9A-Za-z-])((?:00)?87[0-9]{6})(?![0-9A-Za-z-])",
                             identifier,
                         )
                         if match:
@@ -549,7 +549,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         station_uic = uic_from_codes(
                             stop_area.get("codes")
                         ) or uic_from_codes(origin.get("codes")) or ""
-                        area_id = stop_area.get("id") or origin.get("id")
+                        area_id = (
+                            stop_area.get("id")
+                            or (origin.get("stop_point") or {}).get("id")
+                            or origin.get("id")
+                        )
                         if not station_uic and isinstance(area_id, str):
                             if area_id not in self._uic_cache:
                                 self._uic_cache[area_id] = (
