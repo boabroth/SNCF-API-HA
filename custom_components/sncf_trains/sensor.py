@@ -357,11 +357,14 @@ class SncfTrainSensor(
             )
         )
 
-        delay = (
+        nav_delay = (
             int((arr_dt - base_arr_dt).total_seconds() / 60)
             if arr_dt and base_arr_dt
             else 0
         )
+        # Station boards (Gares & Connexions) often know a delay before the
+        # SNCF API does: keep the larger of the two.
+        delay = max(nav_delay, journey.get("station_delay_minutes") or 0)
 
         display_informations = section.get(
             "display_informations",
@@ -373,7 +376,9 @@ class SncfTrainSensor(
 
         return {
             "departure_time": format_time(
-                journey.get(
+                journey.get("station_actual_departure")
+                if journey.get("station_delay_minutes", 0) > nav_delay
+                else journey.get(
                     "departure_date_time",
                     "",
                 )
@@ -399,6 +404,8 @@ class SncfTrainSensor(
             "delay_minutes": delay,
             "duration_minutes": get_duration(journey),
             "has_delay": delay > 0,
+            "station_status": journey.get("station_status"),
+            "station_delay_minutes": journey.get("station_delay_minutes"),
             "departure_stop_id": self.departure,
             "arrival_stop_id": self.arrival,
             "direction": display_informations.get(
@@ -512,15 +519,19 @@ class SncfAllTrainsLineSensor(
                 )
             )
 
-            delay = (
+            nav_delay = (
                 int((arr_dt - base_arr_dt).total_seconds() / 60)
                 if arr_dt and base_arr_dt
                 else 0
             )
+            station_delay = journey.get("station_delay_minutes") or 0
+            delay = max(nav_delay, station_delay)
 
             departure_times.append(
                 format_time(
-                    journey.get(
+                    journey.get("station_actual_departure")
+                    if station_delay > nav_delay
+                    else journey.get(
                         "departure_date_time",
                         "",
                     )

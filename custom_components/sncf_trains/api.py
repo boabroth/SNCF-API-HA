@@ -5,7 +5,7 @@ from typing import List, Optional, Mapping
 from homeassistant.exceptions import ConfigEntryAuthFailed
 import asyncio
 
-from .helpers import attach_disruptions
+from .helpers import attach_disruptions, uic_from_codes
 
 API_BASE = "https://api.sncf.com"
 _LOGGER = logging.getLogger(__name__)
@@ -99,6 +99,29 @@ class SncfApiClient:
         except (ClientError, asyncio.TimeoutError) as err:
             _LOGGER.warning("Network error fetching journeys from SNCF API: %s", err)
             return None
+
+    async def fetch_stop_area_uic(self, stop_area_id: str) -> Optional[str]:
+        """Return the 8-digit UIC code of a stop area, read from its codes."""
+        url = f"{API_BASE}/v1/coverage/sncf/stop_areas/{stop_area_id}"
+        headers = {"Authorization": f"Basic {self._token}"}
+        try:
+            async with self._session.get(
+                url,
+                headers=headers,
+                timeout=ClientTimeout(total=self._timeout),
+            ) as resp:
+                if resp.status != 200:
+                    _LOGGER.debug("UIC lookup HTTP %s for %s", resp.status, stop_area_id)
+                    return None
+                data = await resp.json()
+        except (ClientError, asyncio.TimeoutError) as err:
+            _LOGGER.debug("UIC lookup failed for %s: %s", stop_area_id, err)
+            return None
+        for area in data.get("stop_areas") or []:
+            uic = uic_from_codes(area.get("codes"))
+            if uic:
+                return uic
+        return None
 
     async def search_stations(self, query: str) -> Optional[List[dict]]:
         url = f"{API_BASE}/v1/coverage/sncf/places"

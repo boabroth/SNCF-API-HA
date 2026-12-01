@@ -14,7 +14,14 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .helpers import format_time, get_duration, get_train_num, parse_datetime
+from .helpers import (
+    format_time,
+    get_duration,
+    get_train_num,
+    parse_datetime,
+    station_realtime,
+    uic_from_codes,
+)
 from .rolling_stock import analyser_composition
 from .api import SncfApiClient
 from .const import (
@@ -42,6 +49,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         self.entry = entry
         self.api_client = None
         self.last_successful_update = None
+        self._uic_cache: dict[str, str | None] = {}
 
         self.update_interval_minutes = entry.options.get(
             CONF_UPDATE_INTERVAL,
@@ -239,6 +247,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 circulation_id = item.get("circulationId")
                 if not isinstance(circulation_id, str) or not circulation_id:
                     if self._matching_departure(journey, item, station_uic):
+                        journey.update(station_realtime(item))
                         platform = item.get("platform") or {}
                         if isinstance(platform, dict) and platform.get("track"):
                             journey["platform_track"] = str(platform["track"])
@@ -276,6 +285,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 if not self._matching_departure(journey, match_source, station_uic):
                     _LOGGER.debug("G&C time mismatch for train %s at station %s", number, station_uic)
                     continue
+
+                journey.update(station_realtime(item))
 
                 stop = next(
                     (s for s in (match_source.get("JourneyStop") or [])
@@ -527,6 +538,24 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         if match:
                             station_uic = match.group(1).zfill(10)
                             break
+                    if not station_uic:
+                        # Recent SNCF IDs (stop_area:SNC:FR::LMU:<uuid>) carry
+                        # no UIC: read it from the codes, else ask the API.
+                        stop_area = origin.get("stop_area") or (
+                            origin.get("stop_point") or {}
+                        ).get("stop_area") or {}
+                        if not isinstance(stop_area, dict):
+                            stop_area = {}
+                        station_uic = uic_from_codes(
+                            stop_area.get("codes")
+                        ) or uic_from_codes(origin.get("codes")) or ""
+                        area_id = stop_area.get("id") or origin.get("id")
+                        if not station_uic and isinstance(area_id, str):
+                            if area_id not in self._uic_cache:
+                                self._uic_cache[area_id] = (
+                                    await self.api_client.fetch_stop_area_uic(area_id)
+                                )
+                            station_uic = self._uic_cache[area_id] or ""
                     if station_uic:
                         by_station.setdefault(station_uic, []).append(journey)
                     else:

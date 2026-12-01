@@ -216,3 +216,42 @@ def disruption_summary(journey: dict[str, Any]) -> dict[str, str | None]:
     summary["disruption_effect"] = effect if isinstance(effect, str) else None
     summary["disruption_message"] = message if isinstance(message, str) else None
     return summary
+
+
+def uic_from_codes(codes: Any) -> str | None:
+    """Return a 10-digit UIC code from a Navitia ``codes`` list, if any."""
+    if not isinstance(codes, list):
+        return None
+    fallback = None
+    for code in codes:
+        if not isinstance(code, dict):
+            continue
+        value = str(code.get("value", "")).strip()
+        if not value.isdigit() or not 7 <= len(value) <= 10:
+            continue
+        if "uic" in str(code.get("type", "")).lower():
+            return value.zfill(10)
+        if fallback is None and value.lstrip("0").startswith("87"):
+            fallback = value.zfill(10)
+    return fallback
+
+
+def station_realtime(item: dict[str, Any]) -> dict[str, Any]:
+    """Extract the delay shown on station boards (Gares & Connexions item)."""
+    status = item.get("informationStatus") or {}
+    if not isinstance(status, dict):
+        status = {}
+    delay = status.get("delay")
+    scheduled = parse_datetime(item.get("scheduledTime") or "")
+    actual = parse_datetime(item.get("actualTime") or "")
+    if not isinstance(delay, int):
+        delay = (
+            int((actual - scheduled).total_seconds() // 60)
+            if actual and scheduled
+            else 0
+        )
+    return {
+        "station_status": status.get("trainStatus"),
+        "station_delay_minutes": max(delay, 0),
+        "station_actual_departure": item.get("actualTime"),
+    }
